@@ -1,0 +1,441 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id          String       @id @default(uuid())
+  name        String
+  slug        String       @unique
+  logo        String?
+  settings    Json         @default("{}")
+  plan        String       @default("enterprise")
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  departments Department[]
+  projects    Project[]
+  users       User[]
+}
+
+model User {
+  id               String          @id @default(uuid())
+  email            String          @unique
+  passwordHash     String
+  firstName        String
+  lastName         String
+  avatar           String?
+  role             Role            @default(MEMBER)
+  language         String          @default("tr")
+  isActive         Boolean         @default(true)
+  twoFactorEnabled Boolean         @default(false)
+  twoFactorSecret  String?
+  orgId            String
+  departmentId     String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  org              Organization    @relation(fields: [orgId], references: [id])
+  department       Department?     @relation(fields: [departmentId], references: [id])
+  assignedTasks    Task[]          @relation("TaskAssignee")
+  reportedTasks    Task[]          @relation("TaskReporter")
+  comments         Comment[]
+  approvals        Approval[]      @relation("ApprovalApprover")
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+  managedDepts     Department[]    @relation("DeptManager")
+  standups         DailyStandup[]
+  calendarEvents   CalendarEvent[] @relation("EventCreator")
+  refreshTokens    RefreshToken[]
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  TEAM_LEAD
+  MEMBER
+  VIEWER
+}
+
+model Department {
+  id          String       @id @default(uuid())
+  name        String
+  description String?
+  color       String       @default("#0052CC")
+  managerId   String?
+  orgId       String
+  manager     User?        @relation("DeptManager", fields: [managerId], references: [id])
+  org         Organization @relation(fields: [orgId], references: [id])
+  members     User[]
+  createdAt   DateTime     @default(now())
+}
+
+model Project {
+  id               String           @id @default(uuid())
+  name             String
+  key              String
+  description      String?
+  methodology      Methodology      @default(KANBAN)
+  assignmentPolicy AssignmentPolicy @default(LEADER_ONLY)
+  status           ProjectStatus    @default(ACTIVE)
+  orgId            String
+  leadId           String?
+  org              Organization     @relation(fields: [orgId], references: [id])
+  boards           Board[]
+  tasks            Task[]
+  sprints          Sprint[]
+  epics            Epic[]
+  workflows        Workflow[]
+  automationRules  AutomationRule[]
+  roadmapItems     RoadmapItem[]
+  calendarEvents   CalendarEvent[]
+  serviceTickets   ServiceTicket[]
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+}
+
+enum Methodology {
+  SCRUM
+  KANBAN
+  WATERFALL
+  CUSTOM
+}
+
+enum AssignmentPolicy {
+  LEADER_ONLY
+  SELF_SELECTION
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ARCHIVED
+  COMPLETED
+}
+
+model Board {
+  id        String        @id @default(uuid())
+  name      String
+  type      String        @default("kanban")
+  projectId String
+  project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  columns   BoardColumn[]
+  createdAt DateTime      @default(now())
+}
+
+model BoardColumn {
+  id       String  @id @default(uuid())
+  name     String
+  order    Int
+  wipLimit Int?
+  color    String  @default("#6B778C")
+  boardId  String
+  board    Board   @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  tasks    Task[]
+}
+
+model Task {
+  id           String        @id @default(uuid())
+  title        String
+  description  String?
+  priority     Priority      @default(MEDIUM)
+  status       String        @default("todo")
+  storyPoints  Int?
+  dueDate      DateTime?
+  labels       String[]      @default([])
+  order        Int           @default(0)
+  projectId    String
+  assigneeId   String?
+  reporterId   String?
+  sprintId     String?
+  epicId       String?
+  columnId     String?
+  parentTaskId String?
+  project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignee     User?         @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  reporter     User?         @relation("TaskReporter", fields: [reporterId], references: [id])
+  sprint       Sprint?       @relation(fields: [sprintId], references: [id])
+  epic         Epic?         @relation(fields: [epicId], references: [id])
+  column       BoardColumn?  @relation(fields: [columnId], references: [id])
+  parentTask   Task?         @relation("SubTasks", fields: [parentTaskId], references: [id])
+  subTasks     Task[]        @relation("SubTasks")
+  comments     Comment[]
+  attachments  Attachment[]
+  history      TaskHistory[]
+  approvals    Approval[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+enum Priority {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+model Sprint {
+  id        String       @id @default(uuid())
+  name      String
+  goal      String?
+  status    SprintStatus @default(PLANNED)
+  startDate DateTime?
+  endDate   DateTime?
+  projectId String
+  project   Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks     Task[]
+  createdAt DateTime     @default(now())
+}
+
+enum SprintStatus {
+  PLANNED
+  ACTIVE
+  COMPLETED
+}
+
+model Epic {
+  id           String        @id @default(uuid())
+  name         String
+  description  String?
+  color        String        @default("#6554C0")
+  status       String        @default("todo")
+  projectId    String
+  project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks        Task[]
+  roadmapItems RoadmapItem[]
+  createdAt    DateTime      @default(now())
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  content   String
+  taskId    String
+  authorId  String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author    User     @relation(fields: [authorId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Attachment {
+  id           String   @id @default(uuid())
+  filename     String
+  originalName String
+  mimeType     String
+  size         Int
+  url          String
+  taskId       String
+  task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  uploadedBy   String
+  createdAt    DateTime @default(now())
+}
+
+model TaskHistory {
+  id        String   @id @default(uuid())
+  taskId    String
+  field     String
+  oldValue  String?
+  newValue  String?
+  changedBy String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model Workflow {
+  id        String         @id @default(uuid())
+  name      String
+  isDefault Boolean        @default(false)
+  projectId String
+  project   Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  steps     WorkflowStep[]
+  createdAt DateTime       @default(now())
+}
+
+model WorkflowStep {
+  id               String               @id @default(uuid())
+  name             String
+  type             StepType             @default(STATUS)
+  order            Int
+  requiresApproval Boolean              @default(false)
+  allowedRoles     Role[]               @default([])
+  workflowId       String
+  workflow         Workflow             @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  transitionsFrom  WorkflowTransition[] @relation("TransitionFrom")
+  transitionsTo    WorkflowTransition[] @relation("TransitionTo")
+}
+
+enum StepType {
+  STATUS
+  APPROVAL
+  AUTOMATION
+}
+
+model WorkflowTransition {
+  id     String       @id @default(uuid())
+  name   String?
+  fromId String
+  toId   String
+  from   WorkflowStep @relation("TransitionFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to     WorkflowStep @relation("TransitionTo", fields: [toId], references: [id], onDelete: Cascade)
+}
+
+model Approval {
+  id         String         @id @default(uuid())
+  status     ApprovalStatus @default(PENDING)
+  comment    String?
+  taskId     String
+  approverId String
+  task       Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  approver   User           @relation("ApprovalApprover", fields: [approverId], references: [id])
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model AutomationRule {
+  id             String    @id @default(uuid())
+  name           String
+  isActive       Boolean   @default(true)
+  trigger        Json
+  conditions     Json      @default("[]")
+  actions        Json
+  projectId      String
+  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  executionCount Int       @default(0)
+  lastExecuted   DateTime?
+  createdAt      DateTime  @default(now())
+}
+
+model RoadmapItem {
+  id           String   @id @default(uuid())
+  startDate    DateTime
+  endDate      DateTime
+  progress     Int      @default(0)
+  epicId       String?
+  projectId    String
+  epic         Epic?    @relation(fields: [epicId], references: [id])
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  dependencies String[] @default([])
+  createdAt    DateTime @default(now())
+}
+
+model CalendarEvent {
+  id          String    @id @default(uuid())
+  title       String
+  description String?
+  startDate   DateTime
+  endDate     DateTime
+  type        EventType @default(MEETING)
+  color       String    @default("#0052CC")
+  isAllDay    Boolean   @default(false)
+  projectId   String?
+  creatorId   String
+  project     Project?  @relation(fields: [projectId], references: [id])
+  creator     User      @relation("EventCreator", fields: [creatorId], references: [id])
+  attendeeIds String[]  @default([])
+  createdAt   DateTime  @default(now())
+}
+
+enum EventType {
+  MEETING
+  DEADLINE
+  SPRINT_START
+  SPRINT_END
+  RELEASE
+  REMINDER
+}
+
+model Notification {
+  id         String   @id @default(uuid())
+  type       String
+  title      String
+  content    String
+  isRead     Boolean  @default(false)
+  userId     String
+  entityId   String?
+  entityType String?
+  user       User     @relation(fields: [userId], references: [id])
+  createdAt  DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  action    String
+  entity    String
+  entityId  String
+  details   Json?
+  ipAddress String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+}
+
+model ServiceTicket {
+  id               String         @id @default(uuid())
+  title            String
+  description      String
+  category         TicketCategory @default(IT)
+  priority         Priority       @default(MEDIUM)
+  status           TicketStatus   @default(OPEN)
+  slaResponseDue   DateTime?
+  slaResolutionDue DateTime?
+  slaBreached      Boolean        @default(false)
+  projectId        String?
+  reporterId       String
+  assigneeId       String?
+  project          Project?       @relation(fields: [projectId], references: [id])
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+}
+
+enum TicketCategory {
+  IT
+  HR
+  FINANCE
+  GENERAL
+  FACILITIES
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING
+  RESOLVED
+  CLOSED
+}
+
+model DailyStandup {
+  id        String   @id @default(uuid())
+  yesterday String
+  today     String
+  blockers  String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  sprintId  String?
+  createdAt DateTime @default(now())
+}
+
+model SLAPolicy {
+  id                    String          @id @default(uuid())
+  name                  String
+  responseTimeMinutes   Int
+  resolutionTimeMinutes Int
+  priority              Priority
+  category              TicketCategory?
+  createdAt             DateTime        @default(now())
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}

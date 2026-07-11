@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Azure",
-    "slug": "Azure",
+    "name": "Task Management",
+    "slug": "task-management",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "azure",
+    "scheme": "task-management",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon"
@@ -18,7 +18,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.Azure"
+      "package": "com.anonymous.TaskManagement"
     },
     "web": {
       "output": "static",
